@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pathlib import Path
 from pydantic import BaseModel
 from collections import Counter
 from Bio import SeqIO
@@ -10,8 +12,20 @@ from urllib.parse import quote
 import os, json, re
 import psycopg
 
-app = FastAPI(title="Sequence Toolkit API", version="1.0.0")
+app = FastAPI(title="Sequence Toolkit API", version="1.0.1")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+FRONTEND = Path(__file__).resolve().parent.parent / "index.html"
+
+@app.get("/", include_in_schema=False)
+def homepage():
+    if not FRONTEND.exists():
+        return {"detail": "Sequence Toolkit frontend file is missing from the deployment."}
+    return FileResponse(FRONTEND, media_type="text/html")
+
+@app.get("/index.html", include_in_schema=False)
+def index_page():
+    return homepage()
 
 def db():
     url = os.environ.get("DATABASE_URL")
@@ -79,7 +93,6 @@ def mutations(data:MutationIn):
     allowed=set("ACGTUNRYSWKMBDHV")
     if not ref or not var or set(ref+var)-allowed: return {"error":"Enter valid non-empty DNA sequences."}
     if len(ref)!=len(var):
-        # Global alignment is intentionally represented as a clear length warning in this compact deployment.
         return {"error":"Sequence lengths differ. Please use sequences of equal length for SNP comparison."}
     snps=[{"position":i+1,"reference":a,"variant":b,"change":a+">"+b} for i,(a,b) in enumerate(zip(ref,var)) if a!=b]
     save("mutations",f"{len(snps)} sequence differences",{"snps":len(snps)})
